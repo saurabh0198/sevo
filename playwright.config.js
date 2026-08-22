@@ -23,8 +23,14 @@ module.exports = defineConfig({
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
   ],
 
+  // Node-based static server (not python -m http.server) so this
+  // matches what the frontend CI workflow actually sets up — that
+  // workflow only installs Node, not Python, and unversioned `python`
+  // isn't guaranteed present on GitHub's ubuntu-latest runners. Now a
+  // real devDependency (npm ci installs it deterministically) rather
+  // than an ambient tool this config just assumed would be there.
   webServer: {
-    command: 'python -m http.server 5510',
+    command: 'npx http-server -p 5510 -c-1 --silent .',
     port: 5510,
     reuseExistingServer: !process.env.CI,
     timeout: 30000,

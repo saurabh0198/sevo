@@ -1,16 +1,28 @@
 // Creates one throwaway Supabase account before the @critical suite runs,
 // signs in via the real login form (not injected storage state) so the
 // test also exercises the actual sign-in flow, not just the chat itself.
-// Reads the service_role key from the backend repo's .env — same key
-// used throughout this project's manual throwaway-account testing.
+//
+// Service key resolution: prefers SUPABASE_SERVICE_ROLE_KEY from the
+// environment (what CI provides via GitHub Actions secrets — see
+// .github/workflows/ci.yml) — falls back to reading the backend repo's
+// local .env only when that env var isn't set, for local dev convenience
+// on this machine. The old version hardcoded the local .env path with no
+// fallback at all, which would have failed outright in CI (different OS,
+// different repo, that path doesn't exist there).
 const fs = require('fs');
 const path = require('path');
 
-const SUPABASE_URL = 'https://rwursqisimkcwdwvcbdw.supabase.co';
+const SUPABASE_URL = process.env.SUPABASE_URL || 'https://rwursqisimkcwdwvcbdw.supabase.co';
 const CREDS_FILE = path.join(__dirname, '.testuser.json');
 
-function readBackendEnvKey() {
+function resolveServiceKey() {
+  if (process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    return process.env.SUPABASE_SERVICE_ROLE_KEY;
+  }
   const envPath = 'D:/SevoBackend/.env';
+  if (!fs.existsSync(envPath)) {
+    throw new Error('No SUPABASE_SERVICE_ROLE_KEY in the environment, and D:/SevoBackend/.env does not exist here (expected in CI) — needed to create a throwaway test account.');
+  }
   const content = fs.readFileSync(envPath, 'utf8');
   const match = content.match(/^SUPABASE_KEY=(.+)$/m);
   if (!match) throw new Error('SUPABASE_KEY not found in D:/SevoBackend/.env — needed to create a throwaway test account.');
@@ -18,7 +30,7 @@ function readBackendEnvKey() {
 }
 
 module.exports = async () => {
-  const serviceKey = readBackendEnvKey();
+  const serviceKey = resolveServiceKey();
   const email = `pw-${Date.now()}@example.com`;
   const password = 'PlaywrightThrowaway!1';
 
