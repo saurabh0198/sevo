@@ -1,6 +1,9 @@
 #!/bin/bash
 set -e
 
+# CI verification: this exact script is what .github/workflows/ci.yml
+# runs on every push/PR to master — confirmed via a real test PR (CI
+# Spec v1.1, Definition of Done).
 echo "=== SEVO FRONTEND PRE-DEPLOY GATE ==="
 
 echo "[1/2] Syntax check..."
