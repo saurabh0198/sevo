@@ -117,6 +117,31 @@
       <div id="personalityMessage" class="auth-message" style="display:none;"></div>
     </div>
 
+    <!-- AGI Roadmap Phase 1: Deep Memory, deliverable 4 — read-only
+         list + delete-all only, per explicit v1 scope. Same 3-step
+         confirm pattern as account deletion below (click, type DELETE,
+         click), separate id namespace so the two flows don't collide
+         on the same panel. -->
+    <div class="settings-section" id="memorySection">
+      <h3 class="settings-section-label">YOUR MEMORY</h3>
+
+      <div id="memoryList" class="memory-list"></div>
+      <p id="memoryEmpty" class="memory-empty" style="display:none;">No memories stored yet.</p>
+      <div id="memoryMessage" class="auth-message" style="display:none;"></div>
+
+      <div id="memoryDeleteStep1">
+        <button class="setup-btn danger-btn" onclick="MemoryInspectorUI.showDeleteConfirm()">Delete all my memories</button>
+      </div>
+
+      <div id="memoryDeleteStep2" style="display:none;">
+        <p>Type <strong>DELETE</strong> below to confirm. There is no undo.</p>
+        <label for="memoryDeleteConfirmInput" class="sr-only">Type DELETE to confirm deleting all memories</label>
+        <input type="text" class="setup-input" id="memoryDeleteConfirmInput" placeholder="Type DELETE to confirm" autocomplete="off" />
+        <button class="setup-btn danger-btn-solid" onclick="MemoryInspectorUI.confirmDeleteAll()">Permanently delete all</button>
+        <button class="setup-btn secondary-btn" onclick="MemoryInspectorUI.cancelDelete()">Cancel</button>
+      </div>
+    </div>
+
     <button class="setup-btn secondary-btn" onclick="AccountUI.resetLocalData()">Reset local app data</button>
 
     <div class="danger-zone">

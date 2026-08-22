@@ -311,6 +311,7 @@ const AccountUI = {
     document.getElementById('deleteConfirmInput').value = '';
     this.clearMessage();
     PersonalityUI.populateForm();
+    MemoryInspectorUI.load();
   },
 
   closeSettings() {
@@ -375,6 +376,100 @@ const AccountUI = {
     localStorage.clear();
     await AuthAgent.signOut();
     location.reload();
+  }
+};
+
+// ============================================================
+// MEMORY INSPECTOR — AGI Roadmap Phase 1: Deep Memory, deliverable 4.
+// Read-only list (capped server-side at 50 most recent) + delete-all
+// only, per explicit v1 scope — no per-memory edit/delete. Delete-all
+// uses the same three-deliberate-steps pattern as account deletion
+// above (open confirm, type DELETE, click confirm), separate id
+// namespace so the two flows coexist on the same settings panel
+// without colliding.
+// ============================================================
+function escapeHtml(text) {
+  const div = document.createElement('div');
+  div.textContent = text;
+  return div.innerHTML;
+}
+
+const MemoryInspectorUI = {
+  async load() {
+    try {
+      const res = await AuthAgent.authFetch(`${CONFIG.vercelUrl}/api/memories`);
+      const data = await res.json();
+      this.render(data.memories || []);
+    } catch (e) {
+      this.render([]);
+    }
+  },
+
+  render(memories) {
+    const list = document.getElementById('memoryList');
+    const empty = document.getElementById('memoryEmpty');
+    if (memories.length === 0) {
+      list.innerHTML = '';
+      empty.style.display = 'block';
+      return;
+    }
+    empty.style.display = 'none';
+    list.innerHTML = memories.map(m => {
+      const date = new Date(m.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+      return `<div class="memory-item">
+        <span class="memory-type-badge">${escapeHtml(m.memory_type)}</span>
+        <p class="memory-content">${escapeHtml(m.content)}</p>
+        <span class="memory-date">${date}</span>
+      </div>`;
+    }).join('');
+  },
+
+  showDeleteConfirm() {
+    document.getElementById('memoryDeleteStep1').style.display = 'none';
+    document.getElementById('memoryDeleteStep2').style.display = 'block';
+    this.clearMessage();
+  },
+
+  cancelDelete() {
+    document.getElementById('memoryDeleteStep1').style.display = 'block';
+    document.getElementById('memoryDeleteStep2').style.display = 'none';
+    document.getElementById('memoryDeleteConfirmInput').value = '';
+    this.clearMessage();
+  },
+
+  showMessage(text, type = 'error') {
+    const el = document.getElementById('memoryMessage');
+    el.textContent = text;
+    el.className = `auth-message ${type}`;
+    el.style.display = 'block';
+  },
+
+  clearMessage() {
+    const el = document.getElementById('memoryMessage');
+    el.style.display = 'none';
+    el.textContent = '';
+  },
+
+  async confirmDeleteAll() {
+    const typed = document.getElementById('memoryDeleteConfirmInput').value.trim();
+    if (typed !== 'DELETE') {
+      return this.showMessage('Type DELETE exactly (all caps) to confirm.');
+    }
+
+    this.showMessage('Deleting all memories…', 'success');
+
+    try {
+      const res = await AuthAgent.authFetch(`${CONFIG.vercelUrl}/api/memories`, { method: 'DELETE' });
+      if (!res.ok) return this.showMessage('Could not delete memories. Please try again.');
+    } catch (e) {
+      return this.showMessage('Deletion failed — could not reach the server.');
+    }
+
+    document.getElementById('memoryDeleteStep1').style.display = 'block';
+    document.getElementById('memoryDeleteStep2').style.display = 'none';
+    document.getElementById('memoryDeleteConfirmInput').value = '';
+    this.showMessage('All memories deleted.', 'success');
+    await this.load();
   }
 };
 

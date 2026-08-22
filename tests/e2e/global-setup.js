@@ -36,6 +36,30 @@ module.exports = async () => {
   }
   const user = await res.json();
 
-  fs.writeFileSync(CREDS_FILE, JSON.stringify({ email, password, userId: user.id }, null, 2));
+  // Seed one memory directly (no embedding needed for the inspector —
+  // it's a plain read, doesn't touch retrieval/pgvector) so the
+  // inspector test has real data to render, same seeding pattern as
+  // account creation above.
+  const memoryContent = 'Playwright seeded memory for inspector test';
+  const memoryRes = await fetch(`${SUPABASE_URL}/rest/v1/user_memories`, {
+    method: 'POST',
+    headers: {
+      'apikey': serviceKey,
+      'Authorization': `Bearer ${serviceKey}`,
+      'Content-Type': 'application/json',
+      'Prefer': 'return=representation',
+    },
+    body: JSON.stringify({
+      user_id: user.id,
+      memory_type: 'semantic',
+      content: memoryContent,
+      confidence: 'confirmed',
+    }),
+  });
+  if (!memoryRes.ok) {
+    throw new Error(`Failed to seed test memory: ${memoryRes.status} ${await memoryRes.text()}`);
+  }
+
+  fs.writeFileSync(CREDS_FILE, JSON.stringify({ email, password, userId: user.id, memoryContent }, null, 2));
   console.log(`[global-setup] Created throwaway test account: ${email}`);
 };

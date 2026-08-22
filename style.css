@@ -389,6 +389,53 @@ header::after {
   background: #9EBA9E;
 }
 
+/* AGI Roadmap Phase 1: Deep Memory, deliverable 4 — read-only list,
+   same shell/token language as the tone buttons above. Capped/scrolled
+   rather than letting an unbounded list grow the settings panel. */
+.memory-list {
+  max-height: 220px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 12px 0;
+}
+.memory-item {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.memory-type-badge {
+  align-self: flex-start;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 9.5px;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--calm);
+  background: var(--calm-soft);
+  border-radius: 20px;
+  padding: 2px 8px;
+}
+.memory-content {
+  font-family: 'Inter', sans-serif;
+  font-size: 12.5px;
+  color: var(--text);
+  line-height: 1.4;
+}
+.memory-date {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  color: var(--text-faint);
+}
+.memory-empty {
+  font-size: 12px;
+  color: var(--text-faint);
+  margin: 12px 0;
+}
+
 /* Phase 7 Spec 6 — account deletion danger zone, reuses .setup-card's
    shell but visually separated + red-flagged so it never reads as
    just another settings button. Red kept as a universal warning color
