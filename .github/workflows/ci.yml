@@ -25,6 +25,25 @@ jobs:
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium
 
+      # Temporary diagnostic — proves definitively whether the secret is
+      # actually reaching the job's environment, without ever printing
+      # its value. Remove once the real cause is confirmed.
+      - name: Debug - confirm secret is present
+        env:
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+        run: |
+          if [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "SUPABASE_SERVICE_ROLE_KEY is EMPTY or unset in this job"
+          else
+            echo "SUPABASE_SERVICE_ROLE_KEY is SET, length=${#SUPABASE_SERVICE_ROLE_KEY}"
+          fi
+          if [ -z "$SUPABASE_URL" ]; then
+            echo "SUPABASE_URL is EMPTY or unset in this job"
+          else
+            echo "SUPABASE_URL is SET, length=${#SUPABASE_URL}"
+          fi
+
       - name: Run pre-deploy gate
         env:
           # Test account credentials/config, if global-setup.js needs any
