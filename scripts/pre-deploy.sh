@@ -3,7 +3,9 @@ set -e
 
 # CI verification: this exact script is what .github/workflows/ci.yml
 # runs on every push to master — confirmed via a real direct push once
-# the frontend secrets were in place (CI Spec v1.1, Definition of Done).
+# the frontend secrets were correctly scoped as Repository secrets
+# (not Environment secrets) on both repos (CI Spec v1.1, Definition of
+# Done).
 echo "=== SEVO FRONTEND PRE-DEPLOY GATE ==="
 
 echo "[1/2] Syntax check..."
