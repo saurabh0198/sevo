@@ -2873,7 +2873,20 @@ const UI = {
     const chat = document.getElementById('chat');
     const li = document.createElement('li');
     li.className = `msg ${role === 'ai' ? 'sevo' : 'user'}`;
-    li.innerHTML = `<time class="msg-tag" datetime="${new Date().toISOString()}">${formatMsgTag(role)}</time><div class="msg-body">${text.replace(/\n/g, '<br>')}</div>`;
+    const time = document.createElement('time');
+    time.className = 'msg-tag';
+    time.setAttribute('datetime', new Date().toISOString());
+    time.textContent = formatMsgTag(role);
+
+    const body = document.createElement('div');
+    body.className = 'msg-body';
+    String(text ?? '').split('\n').forEach((line, i) => {
+      if (i > 0) body.appendChild(document.createElement('br'));
+      body.appendChild(document.createTextNode(line));
+    });
+
+    li.appendChild(time);
+    li.appendChild(body);
     chat.appendChild(li);
     chat.scrollTop = chat.scrollHeight;
     return li;
@@ -2988,7 +3001,19 @@ const UI = {
         // Rehydrated history has no per-message timestamp stored — the tag
         // shows load time as a rough marker, same limitation the old
         // avatar-only rendering had (no timestamp at all).
-        li.innerHTML = `<time class="msg-tag">${formatMsgTag(role)}</time><div class="msg-body">${msg.content.replace(/\n/g, '<br>')}</div>`;
+        const time = document.createElement('time');
+        time.className = 'msg-tag';
+        time.textContent = formatMsgTag(role);
+
+        const body = document.createElement('div');
+        body.className = 'msg-body';
+        String(msg.content ?? '').split('\n').forEach((line, i) => {
+          if (i > 0) body.appendChild(document.createElement('br'));
+          body.appendChild(document.createTextNode(line));
+        });
+
+        li.appendChild(time);
+        li.appendChild(body);
         chat.appendChild(li);
       }
     });
