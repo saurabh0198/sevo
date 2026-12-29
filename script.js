@@ -1717,8 +1717,8 @@ const MusicAgent = {
   },
 
   async focusVideoAndToggle() {
-    const script = "$q = [char]34; $sig = 'public struct RECT { public int Left; public int Top; public int Right; public int Bottom; } [DllImport(' + $q + 'user32.dll' + $q + ')] public static extern bool GetWindowRect(IntPtr hWnd, out RECT rect); [DllImport(' + $q + 'user32.dll' + $q + ')] public static extern IntPtr GetForegroundWindow(); [DllImport(' + $q + 'user32.dll' + $q + ')] public static extern void mouse_event(uint dwFlags, uint dx, uint dy, uint dwData, int dwExtraInfo);'; Add-Type -MemberDefinition $sig -Name Win32Click -Namespace SevoNative; Add-Type -AssemblyName System.Windows.Forms; $wsh = New-Object -ComObject WScript.Shell; $wsh.AppActivate('chrome'); Start-Sleep -Milliseconds 300; $hwnd = [SevoNative.Win32Click]::GetForegroundWindow(); $rect = New-Object SevoNative.Win32Click+RECT; [SevoNative.Win32Click]::GetWindowRect($hwnd, [ref]$rect); $centerX = [int](($rect.Left + $rect.Right) / 2); $centerY = [int](($rect.Top + $rect.Bottom) / 2); [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point($centerX, $centerY); [SevoNative.Win32Click]::mouse_event(0x0002, 0, 0, 0, 0); Start-Sleep -Milliseconds 50; [SevoNative.Win32Click]::mouse_event(0x0004, 0, 0, 0, 0)";
-    await window.electronAPI?.runPC(`powershell -c "${script}"`);
+    if (!window.electronAPI?.runAction) return;
+    await window.electronAPI.runAction('browser.action', { command: 'toggle_video' });
   },
 
   async pause() {
@@ -1967,15 +1967,21 @@ const PCAgent = {
       return 'Getting system info...';
     },
     volume_up: async () => {
-      for (let i = 0; i < 5; i++) await window.electronAPI?.runPC('powershell -c "(New-Object -ComObject WScript.Shell).SendKeys([char]175)"');
+      if (!window.electronAPI?.runAction) return 'Volume control requires the desktop app.';
+      const res = await window.electronAPI.runAction('volume.adjust', { direction: 'up' });
+      if (!res?.success) return res?.error || 'Could not adjust volume.';
       return 'Volume up 🔊';
     },
     volume_down: async () => {
-      for (let i = 0; i < 5; i++) await window.electronAPI?.runPC('powershell -c "(New-Object -ComObject WScript.Shell).SendKeys([char]174)"');
+      if (!window.electronAPI?.runAction) return 'Volume control requires the desktop app.';
+      const res = await window.electronAPI.runAction('volume.adjust', { direction: 'down' });
+      if (!res?.success) return res?.error || 'Could not adjust volume.';
       return 'Volume down 🔉';
     },
     mute: async () => {
-      await window.electronAPI?.runPC('powershell -c "(New-Object -ComObject WScript.Shell).SendKeys([char]173)"');
+      if (!window.electronAPI?.runAction) return 'Volume control requires the desktop app.';
+      const res = await window.electronAPI.runAction('volume.adjust', { direction: 'mute' });
+      if (!res?.success) return res?.error || 'Could not mute.';
       return 'Muted 🔇';
     },
 
@@ -1989,37 +1995,51 @@ const PCAgent = {
     },
 
     browser_new_tab: async () => {
-      await window.electronAPI?.runPC(`powershell -c "$wsh = New-Object -ComObject WScript.Shell; $wsh.AppActivate('chrome'); Start-Sleep -Milliseconds 200; $wsh.SendKeys('^t')"`);
+      if (!window.electronAPI?.runAction) return 'Browser control requires the desktop app.';
+      const res = await window.electronAPI.runAction('browser.action', { command: 'new_tab' });
+      if (!res?.success) return res?.error || 'Could not open new tab.';
       return 'New tab opened 🔖';
     },
 
     browser_close_tab: async () => {
-      await window.electronAPI?.runPC(`powershell -c "$wsh = New-Object -ComObject WScript.Shell; $wsh.AppActivate('chrome'); Start-Sleep -Milliseconds 200; $wsh.SendKeys('^w')"`);
+      if (!window.electronAPI?.runAction) return 'Browser control requires the desktop app.';
+      const res = await window.electronAPI.runAction('browser.action', { command: 'close_tab' });
+      if (!res?.success) return res?.error || 'Could not close tab.';
       return 'Tab closed ✅';
     },
 
     browser_next_tab: async () => {
-      await window.electronAPI?.runPC(`powershell -c "$wsh = New-Object -ComObject WScript.Shell; $wsh.AppActivate('chrome'); Start-Sleep -Milliseconds 200; $wsh.SendKeys('^{TAB}')"`);
+      if (!window.electronAPI?.runAction) return 'Browser control requires the desktop app.';
+      const res = await window.electronAPI.runAction('browser.action', { command: 'next_tab' });
+      if (!res?.success) return res?.error || 'Could not switch tab.';
       return 'Switched to next tab 🔀';
     },
 
     browser_prev_tab: async () => {
-      await window.electronAPI?.runPC(`powershell -c "$wsh = New-Object -ComObject WScript.Shell; $wsh.AppActivate('chrome'); Start-Sleep -Milliseconds 200; $wsh.SendKeys('^+{TAB}')"`);
+      if (!window.electronAPI?.runAction) return 'Browser control requires the desktop app.';
+      const res = await window.electronAPI.runAction('browser.action', { command: 'prev_tab' });
+      if (!res?.success) return res?.error || 'Could not switch tab.';
       return 'Switched to previous tab 🔀';
     },
 
     browser_tab_1: async () => {
-      await window.electronAPI?.runPC(`powershell -c "$wsh = New-Object -ComObject WScript.Shell; $wsh.AppActivate('chrome'); Start-Sleep -Milliseconds 200; $wsh.SendKeys('^1')"`);
+      if (!window.electronAPI?.runAction) return 'Browser control requires the desktop app.';
+      const res = await window.electronAPI.runAction('browser.action', { command: 'tab_1' });
+      if (!res?.success) return res?.error || 'Could not switch to tab 1.';
       return 'Switched to tab 1 🔀';
     },
 
     browser_tab_2: async () => {
-      await window.electronAPI?.runPC(`powershell -c "$wsh = New-Object -ComObject WScript.Shell; $wsh.AppActivate('chrome'); Start-Sleep -Milliseconds 200; $wsh.SendKeys('^2')"`);
+      if (!window.electronAPI?.runAction) return 'Browser control requires the desktop app.';
+      const res = await window.electronAPI.runAction('browser.action', { command: 'tab_2' });
+      if (!res?.success) return res?.error || 'Could not switch to tab 2.';
       return 'Switched to tab 2 🔀';
     },
 
     browser_tab_3: async () => {
-      await window.electronAPI?.runPC(`powershell -c "$wsh = New-Object -ComObject WScript.Shell; $wsh.AppActivate('chrome'); Start-Sleep -Milliseconds 200; $wsh.SendKeys('^3')"`);
+      if (!window.electronAPI?.runAction) return 'Browser control requires the desktop app.';
+      const res = await window.electronAPI.runAction('browser.action', { command: 'tab_3' });
+      if (!res?.success) return res?.error || 'Could not switch to tab 3.';
       return 'Switched to tab 3 🔀';
     },
 
@@ -2032,27 +2052,37 @@ const PCAgent = {
     },
 
     browser_scroll_down: async () => {
-      await window.electronAPI?.runPC(`powershell -c "$wsh = New-Object -ComObject WScript.Shell; $wsh.AppActivate('chrome'); Start-Sleep -Milliseconds 200; $wsh.SendKeys(' ')"`);
+      if (!window.electronAPI?.runAction) return 'Browser control requires the desktop app.';
+      const res = await window.electronAPI.runAction('browser.action', { command: 'scroll_down' });
+      if (!res?.success) return res?.error || 'Could not scroll down.';
       return 'Scrolled down 👇';
     },
 
     browser_scroll_up: async () => {
-      await window.electronAPI?.runPC(`powershell -c "$wsh = New-Object -ComObject WScript.Shell; $wsh.AppActivate('chrome'); Start-Sleep -Milliseconds 200; $wsh.SendKeys('+{ }')"`);
+      if (!window.electronAPI?.runAction) return 'Browser control requires the desktop app.';
+      const res = await window.electronAPI.runAction('browser.action', { command: 'scroll_up' });
+      if (!res?.success) return res?.error || 'Could not scroll up.';
       return 'Scrolled up 👆';
     },
 
     browser_scroll_top: async () => {
-      await window.electronAPI?.runPC(`powershell -c "$wsh = New-Object -ComObject WScript.Shell; $wsh.AppActivate('chrome'); Start-Sleep -Milliseconds 200; $wsh.SendKeys('^{HOME}')"`);
+      if (!window.electronAPI?.runAction) return 'Browser control requires the desktop app.';
+      const res = await window.electronAPI.runAction('browser.action', { command: 'scroll_top' });
+      if (!res?.success) return res?.error || 'Could not scroll to top.';
       return 'Scrolled to top ⬆️';
     },
 
     browser_scroll_bottom: async () => {
-      await window.electronAPI?.runPC(`powershell -c "$wsh = New-Object -ComObject WScript.Shell; $wsh.AppActivate('chrome'); Start-Sleep -Milliseconds 200; $wsh.SendKeys('^{END}')"`);
+      if (!window.electronAPI?.runAction) return 'Browser control requires the desktop app.';
+      const res = await window.electronAPI.runAction('browser.action', { command: 'scroll_bottom' });
+      if (!res?.success) return res?.error || 'Could not scroll to bottom.';
       return 'Scrolled to bottom ⬇️';
     },
 
     browser_focus: async () => {
-      await window.electronAPI?.runPC(`powershell -c "$wsh = New-Object -ComObject WScript.Shell; $wsh.AppActivate('chrome')"`);
+      if (!window.electronAPI?.runAction) return 'Browser control requires the desktop app.';
+      const res = await window.electronAPI.runAction('browser.action', { command: 'focus' });
+      if (!res?.success) return res?.error || 'Could not focus Chrome.';
       return 'Focused Chrome 🌐';
     },
   },
@@ -2402,9 +2432,9 @@ const BatteryAgent = {
         return `${emoji} Battery: ${pct}% ${charging ? '⚡ Charging' : 'Not charging'}${timeLeft}`;
       }
 
-      // Fallback via PowerShell
-      const res = await window.electronAPI?.runPC('powershell -c "(Get-WmiObject Win32_Battery).EstimatedChargeRemaining"');
-      return res ? `🔋 Battery: ~${res.trim()}%` : 'Could not read battery info';
+      // Fallback via safe main-process action
+      const res = await window.electronAPI?.runAction('system.battery', {});
+      return res?.success && res.output ? `🔋 Battery: ~${res.output.trim()}%` : 'Could not read battery info';
     } catch(e) { return 'Battery info unavailable'; }
   }
 };
@@ -2436,9 +2466,9 @@ const AppSwitchAgent = {
 
       for (const [keyword, process] of Object.entries(this.appMap)) {
         if (lower.includes(keyword)) {
-          await window.electronAPI?.runPC(
-            `powershell -c "$p = Get-Process '${process}' -ErrorAction SilentlyContinue; if($p){ Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.Interaction]::AppActivate($p.Id) }"`
-          );
+          if (!window.electronAPI?.runAction) return 'Switching apps requires the desktop app.';
+          const res = await window.electronAPI.runAction('app.focus', { app: process });
+          if (!res?.success) return res?.error || `Could not switch to ${keyword}.`;
           return `Switched to ${keyword} 🔀`;
         }
       }

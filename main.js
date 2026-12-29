@@ -94,9 +94,11 @@ function spawnDetached(exe, args = []) {
   })
 }
 
-function runExecFile(file, args = []) {
+function runExecFile(file, args = [], extraEnv = null) {
   return new Promise((resolve) => {
-    execFile(file, args, { shell: false, windowsHide: true }, (error, stdout, stderr) => {
+    const options = { shell: false, windowsHide: true }
+    if (extraEnv) options.env = { ...process.env, ...extraEnv }
+    execFile(file, args, options, (error, stdout, stderr) => {
       if (error) {
         resolve({ success: false, error: (stderr || stdout || error.message).trim() })
       } else {
@@ -105,6 +107,43 @@ function runExecFile(file, args = []) {
     })
   })
 }
+
+const VOLUME_SCRIPTS = Object.assign(Object.create(null), {
+  up: '$wsh = New-Object -ComObject WScript.Shell; 1..5 | ForEach-Object { $wsh.SendKeys([char]175) }',
+  down: '$wsh = New-Object -ComObject WScript.Shell; 1..5 | ForEach-Object { $wsh.SendKeys([char]174) }',
+  mute: '(New-Object -ComObject WScript.Shell).SendKeys([char]173)',
+})
+
+const BROWSER_ACTION_SCRIPTS = Object.assign(Object.create(null), {
+  new_tab: "$wsh = New-Object -ComObject WScript.Shell; $wsh.AppActivate('chrome'); Start-Sleep -Milliseconds 200; $wsh.SendKeys('^t')",
+  close_tab: "$wsh = New-Object -ComObject WScript.Shell; $wsh.AppActivate('chrome'); Start-Sleep -Milliseconds 200; $wsh.SendKeys('^w')",
+  next_tab: "$wsh = New-Object -ComObject WScript.Shell; $wsh.AppActivate('chrome'); Start-Sleep -Milliseconds 200; $wsh.SendKeys('^{TAB}')",
+  prev_tab: "$wsh = New-Object -ComObject WScript.Shell; $wsh.AppActivate('chrome'); Start-Sleep -Milliseconds 200; $wsh.SendKeys('^+{TAB}')",
+  tab_1: "$wsh = New-Object -ComObject WScript.Shell; $wsh.AppActivate('chrome'); Start-Sleep -Milliseconds 200; $wsh.SendKeys('^1')",
+  tab_2: "$wsh = New-Object -ComObject WScript.Shell; $wsh.AppActivate('chrome'); Start-Sleep -Milliseconds 200; $wsh.SendKeys('^2')",
+  tab_3: "$wsh = New-Object -ComObject WScript.Shell; $wsh.AppActivate('chrome'); Start-Sleep -Milliseconds 200; $wsh.SendKeys('^3')",
+  scroll_down: "$wsh = New-Object -ComObject WScript.Shell; $wsh.AppActivate('chrome'); Start-Sleep -Milliseconds 200; $wsh.SendKeys(' ')",
+  scroll_up: "$wsh = New-Object -ComObject WScript.Shell; $wsh.AppActivate('chrome'); Start-Sleep -Milliseconds 200; $wsh.SendKeys('+{ }')",
+  scroll_top: "$wsh = New-Object -ComObject WScript.Shell; $wsh.AppActivate('chrome'); Start-Sleep -Milliseconds 200; $wsh.SendKeys('^{HOME}')",
+  scroll_bottom: "$wsh = New-Object -ComObject WScript.Shell; $wsh.AppActivate('chrome'); Start-Sleep -Milliseconds 200; $wsh.SendKeys('^{END}')",
+  focus: "$wsh = New-Object -ComObject WScript.Shell; $wsh.AppActivate('chrome')",
+  toggle_video: "$q = [char]34; $sig = 'public struct RECT { public int Left; public int Top; public int Right; public int Bottom; } [DllImport(' + $q + 'user32.dll' + $q + ')] public static extern bool GetWindowRect(IntPtr hWnd, out RECT rect); [DllImport(' + $q + 'user32.dll' + $q + ')] public static extern IntPtr GetForegroundWindow(); [DllImport(' + $q + 'user32.dll' + $q + ')] public static extern void mouse_event(uint dwFlags, uint dx, uint dy, uint dwData, int dwExtraInfo);'; Add-Type -MemberDefinition $sig -Name Win32Click -Namespace SevoNative; Add-Type -AssemblyName System.Windows.Forms; $wsh = New-Object -ComObject WScript.Shell; $wsh.AppActivate('chrome'); Start-Sleep -Milliseconds 300; $hwnd = [SevoNative.Win32Click]::GetForegroundWindow(); $rect = New-Object SevoNative.Win32Click+RECT; [SevoNative.Win32Click]::GetWindowRect($hwnd, [ref]$rect); $centerX = [int](($rect.Left + $rect.Right) / 2); $centerY = [int](($rect.Top + $rect.Bottom) / 2); [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point($centerX, $centerY); [SevoNative.Win32Click]::mouse_event(0x0002, 0, 0, 0, 0); Start-Sleep -Milliseconds 50; [SevoNative.Win32Click]::mouse_event(0x0004, 0, 0, 0, 0)",
+})
+
+const FOCUSABLE_APPS = Object.assign(Object.create(null), {
+  chrome: 'chrome',
+  code: 'code',
+  notepad: 'notepad',
+  explorer: 'explorer',
+  taskmgr: 'taskmgr',
+  calc: 'calc',
+  WhatsApp: 'WhatsApp',
+  Spotify: 'Spotify',
+})
+
+const FOCUS_APP_SCRIPT = '$p = Get-Process $env:SEVO_FOCUS_APP -ErrorAction SilentlyContinue; if ($p) { Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.Interaction]::AppActivate($p.Id) }'
+const BATTERY_SCRIPT = '(Get-WmiObject Win32_Battery).EstimatedChargeRemaining'
+const SCREENSHOT_SCRIPT = 'Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Screen]::PrimaryScreen | ForEach-Object { $bitmap = New-Object System.Drawing.Bitmap($_.Bounds.Width, $_.Bounds.Height); $graphics = [System.Drawing.Graphics]::FromImage($bitmap); $graphics.CopyFromScreen($_.Bounds.Location, [System.Drawing.Point]::Empty, $_.Bounds.Size); $bitmap.Save($env:SEVO_SCREENSHOT_PATH) }'
 
 async function confirmAction({ title, message, detail, confirmLabel }) {
   const parent = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined
@@ -297,6 +336,47 @@ const ACTION_HANDLERS = Object.assign(Object.create(null), {
   'power.cancel_shutdown': async () => {
     return await runExecFile('shutdown.exe', ['/a'])
   },
+
+  'volume.adjust': async (args) => {
+    if (!isPlainObject(args) || typeof args.direction !== 'string') {
+      return { success: false, error: 'Invalid arguments for volume.adjust.' }
+    }
+    const script = VOLUME_SCRIPTS[args.direction]
+    if (!script) {
+      return { success: false, error: `Volume direction "${args.direction}" is not allowed.` }
+    }
+    return await runExecFile('powershell.exe', ['-NoProfile', '-Command', script])
+  },
+
+  'browser.action': async (args) => {
+    if (!isPlainObject(args) || typeof args.command !== 'string') {
+      return { success: false, error: 'Invalid arguments for browser.action.' }
+    }
+    const script = BROWSER_ACTION_SCRIPTS[args.command]
+    if (!script) {
+      return { success: false, error: `Browser action "${args.command}" is not allowed.` }
+    }
+    return await runExecFile('powershell.exe', ['-NoProfile', '-Command', script])
+  },
+
+  'app.focus': async (args) => {
+    if (!isPlainObject(args) || typeof args.app !== 'string') {
+      return { success: false, error: 'Invalid arguments for app.focus.' }
+    }
+    const processName = FOCUSABLE_APPS[args.app]
+    if (!processName) {
+      return { success: false, error: `App "${args.app}" cannot be focused.` }
+    }
+    return await runExecFile(
+      'powershell.exe',
+      ['-NoProfile', '-Command', FOCUS_APP_SCRIPT],
+      { SEVO_FOCUS_APP: processName }
+    )
+  },
+
+  'system.battery': async () => {
+    return await runExecFile('powershell.exe', ['-NoProfile', '-Command', BATTERY_SCRIPT])
+  },
 })
 
 ipcMain.handle('run-action', async (event, payload) => {
@@ -332,14 +412,6 @@ ipcMain.handle('close-window', () => {
   BrowserWindow.getFocusedWindow()?.close()
 })
 
-ipcMain.handle('run-pc', (event, cmd) => {
-  return new Promise((resolve) => {
-    exec(cmd, (error, stdout, stderr) => {
-      resolve({ success: !error, output: stdout || stderr || '' })
-    })
-  })
-})
-
 ipcMain.handle('get-system-info', () => {
   return {
     platform: os.platform(),
@@ -351,10 +423,14 @@ ipcMain.handle('get-system-info', () => {
   }
 })
 
-ipcMain.handle('take-screenshot', () => {
+ipcMain.handle('take-screenshot', async () => {
   const screenshotPath = path.join(app.getPath('pictures'), `sevo_${Date.now()}.png`)
-  exec(`powershell -command "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Screen]::PrimaryScreen | ForEach-Object { $bitmap = New-Object System.Drawing.Bitmap($_.Bounds.Width, $_.Bounds.Height); $graphics = [System.Drawing.Graphics]::FromImage($bitmap); $graphics.CopyFromScreen($_.Bounds.Location, [System.Drawing.Point]::Empty, $_.Bounds.Size); $bitmap.Save('${screenshotPath}') }"`)
-  return screenshotPath
+  const result = await runExecFile(
+    'powershell.exe',
+    ['-NoProfile', '-Command', SCREENSHOT_SCRIPT],
+    { SEVO_SCREENSHOT_PATH: screenshotPath }
+  )
+  return result.success ? screenshotPath : null
 })
 
 // ── GMAIL OAuth — local server captures auth code ─────────
