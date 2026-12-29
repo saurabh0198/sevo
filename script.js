@@ -1937,8 +1937,10 @@ const PCAgent = {
     // ── Browser Control Tools ────────────────────────────────
     browser_open_url: async (url) => {
       const resolved = PCAgent.resolveUrl(url);
-      await window.electronAPI?.runPC(`powershell -c "Start-Process '${resolved}'"`);
-      return `Opening ${resolved} 🌐`;
+      if (!window.electronAPI?.runAction) return 'Browser open requires the desktop app.';
+      const res = await window.electronAPI.runAction('browser.open_url', { url: resolved });
+      if (!res?.success) return res?.error || 'Blocked: could not open URL.';
+      return `Opening ${res.output} 🌐`;
     },
 
     browser_new_tab: async () => {
@@ -1978,7 +1980,9 @@ const PCAgent = {
 
     browser_search_google: async (query) => {
       const url = `https://www.google.com/search?q=${encodeURIComponent(query)}`;
-      await window.electronAPI?.runPC(`powershell -c "Start-Process '${url}'"`);
+      if (!window.electronAPI?.runAction) return 'Browser search requires the desktop app.';
+      const res = await window.electronAPI.runAction('browser.open_url', { url });
+      if (!res?.success) return res?.error || 'Blocked: could not open search.';
       return `Searching Google for "${query}" 🔍`;
     },
 
@@ -2032,7 +2036,8 @@ const PCAgent = {
     };
     const lower = input.toLowerCase().trim();
     if (siteMap[lower]) return siteMap[lower];
-    if (lower.startsWith('http://') || lower.startsWith('https://')) return input;
+    if (lower.startsWith('http://') || lower.startsWith('https://')) return input.trim();
+    if (/^[a-z][a-z0-9+-]*:/i.test(lower) || /^[a-z][a-z0-9+.-]*:\/\//i.test(lower)) return input.trim();
     if (lower.includes('.')) return `https://${lower}`;
     return `https://www.google.com/search?q=${encodeURIComponent(input)}`;
   },
@@ -2083,8 +2088,10 @@ const FileAgent = {
     create_file:    async (args = {}) => {
       const filename = args.filename || `sevo_note_${Date.now()}.txt`;
       const content = args.content || '';
-      await window.electronAPI?.runPC(`powershell -c "Set-Content -Path '$env:USERPROFILE\\Desktop\\${filename}' -Value '${content.replace(/'/g, "''")}'"`);
-      return `Created file "${filename}" on your Desktop 📄`;
+      if (!window.electronAPI?.runAction) return 'File creation requires the desktop app.';
+      const res = await window.electronAPI.runAction('file.create', { filename, content });
+      if (!res?.success) return res?.error || 'Blocked: file could not be created.';
+      return `Created file "${res.output}" on your Desktop 📄`;
     }
   },
 
@@ -2098,8 +2105,10 @@ const FileAgent = {
         const contentMatch = text.match(/(?:with content|write|containing)\s+["']?(.+)["']?$/i);
         const filename = nameMatch ? nameMatch[1].trim() : `sevo_note_${Date.now()}.txt`;
         const content = contentMatch ? contentMatch[1].trim() : '';
-        await window.electronAPI?.runPC(`powershell -c "Set-Content -Path '$env:USERPROFILE\\Desktop\\${filename}' -Value '${content.replace(/'/g, "''")}'"`)
-        return `Created file "${filename}" on your Desktop 📄`;
+        if (!window.electronAPI?.runAction) return 'File creation requires the desktop app.';
+        const res = await window.electronAPI.runAction('file.create', { filename, content });
+        if (!res?.success) return res?.error || 'Blocked: file could not be created.';
+        return `Created file "${res.output}" on your Desktop 📄`;
       }
 
       // Open downloads

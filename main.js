@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, shell } = require('electron')
+const { app, BrowserWindow, ipcMain, shell, dialog } = require('electron')
 const path = require('path')
 const fs = require('fs')
 const { exec } = require('child_process')
@@ -25,8 +25,153 @@ function saveMemory(data) {
 ipcMain.handle('load-memory', () => loadMemory())
 ipcMain.handle('save-memory', (event, data) => saveMemory(data))
 
-ipcMain.handle('open-url', (event, url) => {
-  shell.openExternal(url)
+// ── APPROVED PC ACTIONS (strict allowlist) ────────────────
+const APPROVED_FOLDERS = {
+  project: 'D:\\MyAssistant',
+}
+const ALLOWED_FILE_EXTENSIONS = new Set(['.txt', '.md', '.csv', '.json'])
+const MAX_FILE_BYTES = 1024 * 1024 // 1 MB
+const RESERVED_WINDOWS_NAMES = /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\..*)?$/i
+
+function isPlainObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+function validateHttpUrl(rawUrl) {
+  if (typeof rawUrl !== 'string') {
+    throw new Error('URL must be a string.')
+  }
+  const trimmed = rawUrl.trim()
+  if (!trimmed || /[\u0000-\u001F\u007F]/.test(trimmed)) {
+    throw new Error('URL is empty or contains invalid characters.')
+  }
+  let parsed
+  try {
+    parsed = new URL(trimmed)
+  } catch (_) {
+    throw new Error('Invalid URL.')
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error(`Blocked URL scheme "${parsed.protocol}" — only http and https are allowed.`)
+  }
+  return parsed.toString()
+}
+
+function validateDesktopFilename(rawFilename) {
+  if (typeof rawFilename !== 'string') {
+    throw new Error('Filename must be a string.')
+  }
+  const filename = rawFilename.trim()
+  if (!filename || filename.length > 120) {
+    throw new Error('Filename must be 1 to 120 characters.')
+  }
+  if (/[\u0000-\u001F\u007F]/.test(filename)) {
+    throw new Error('Filename contains control characters.')
+  }
+  if (/[<>:"/\\|?*]/.test(filename) || filename.includes('..') || filename !== path.basename(filename)) {
+    throw new Error('Filename must be a plain name without paths or special characters.')
+  }
+  if (filename.endsWith('.') || filename.endsWith(' ')) {
+    throw new Error('Filename cannot end with a dot or space.')
+  }
+  if (RESERVED_WINDOWS_NAMES.test(filename)) {
+    throw new Error('Filename is a reserved Windows name.')
+  }
+  const ext = path.extname(filename).toLowerCase()
+  const stem = path.basename(filename, path.extname(filename))
+  if (!stem || !ALLOWED_FILE_EXTENSIONS.has(ext)) {
+    throw new Error('Allowed file types are: .txt, .md, .csv, .json.')
+  }
+  return filename
+}
+
+function resolveContainedDesktopFile(filename) {
+  const realDesktop = fs.realpathSync(app.getPath('desktop'))
+  const basePrefix = (realDesktop.endsWith(path.sep) ? realDesktop : realDesktop + path.sep).toLowerCase()
+  const targetPath = path.resolve(realDesktop, filename)
+  if (!targetPath.toLowerCase().startsWith(basePrefix)) {
+    throw new Error('Blocked path outside Desktop.')
+  }
+  let exists = false
+  try {
+    const stat = fs.lstatSync(targetPath)
+    if (stat.isSymbolicLink() || !stat.isFile()) {
+      throw new Error('Target path is not a regular file.')
+    }
+    exists = true
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw err
+  }
+  return { targetPath, exists }
+}
+
+const ACTION_HANDLERS = Object.assign(Object.create(null), {
+  'browser.open_url': async (args) => {
+    if (!isPlainObject(args)) {
+      return { success: false, error: 'Invalid arguments for browser.open_url.' }
+    }
+    const safeUrl = validateHttpUrl(args.url)
+    await shell.openExternal(safeUrl)
+    return { success: true, output: safeUrl }
+  },
+
+  'file.create': async (args) => {
+    if (!isPlainObject(args)) {
+      return { success: false, error: 'Invalid arguments for file.create.' }
+    }
+    const filename = validateDesktopFilename(args.filename)
+    const content = args.content === undefined ? '' : args.content
+    if (typeof content !== 'string') {
+      return { success: false, error: 'File content must be a string.' }
+    }
+    if (Buffer.byteLength(content, 'utf8') > MAX_FILE_BYTES) {
+      return { success: false, error: 'File content exceeds the 1 MB limit.' }
+    }
+    const { targetPath, exists } = resolveContainedDesktopFile(filename)
+    if (exists) {
+      const parent = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined
+      const { response } = await dialog.showMessageBox(parent, {
+        type: 'warning',
+        title: 'Confirm Overwrite',
+        message: `"${filename}" already exists on your Desktop.`,
+        detail: 'Do you want to overwrite it?',
+        buttons: ['Cancel', 'Overwrite'],
+        defaultId: 0,
+        cancelId: 0,
+        noLink: true,
+      })
+      if (response !== 1) {
+        return { success: false, cancelled: true, error: `Overwrite cancelled for "${filename}".` }
+      }
+    }
+    fs.writeFileSync(targetPath, content, 'utf8')
+    return { success: true, output: filename }
+  },
+})
+
+ipcMain.handle('run-action', async (event, payload) => {
+  if (!isPlainObject(payload) || typeof payload.action !== 'string') {
+    return { success: false, error: 'Blocked: invalid action request.' }
+  }
+  const handler = ACTION_HANDLERS[payload.action]
+  if (!handler) {
+    return { success: false, error: `Blocked: action "${payload.action}" is not allowed.` }
+  }
+  try {
+    return await handler(payload.args === undefined ? {} : payload.args)
+  } catch (err) {
+    return { success: false, error: `Blocked: ${err.message}` }
+  }
+})
+
+ipcMain.handle('open-url', async (event, url) => {
+  try {
+    const safeUrl = validateHttpUrl(url)
+    await shell.openExternal(safeUrl)
+    return { success: true, output: safeUrl }
+  } catch (err) {
+    return { success: false, error: `Blocked: ${err.message}` }
+  }
 })
 
 ipcMain.handle('minimize-window', () => {

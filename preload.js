@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   closeWindow: () => ipcRenderer.invoke('close-window'),
   speakElevenLabs: (data) => ipcRenderer.invoke('elevenlabs-speak', data),
   runPC: (cmd) => ipcRenderer.invoke('run-pc', cmd),
+  runAction: (action, args) => ipcRenderer.invoke('run-action', { action, args }),
   getVolume: () => ipcRenderer.invoke('get-volume'),
   setVolume: (level) => ipcRenderer.invoke('set-volume', level),
   takeScreenshot: () => ipcRenderer.invoke('take-screenshot'),
