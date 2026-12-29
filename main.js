@@ -1,7 +1,7 @@
 const { app, BrowserWindow, ipcMain, shell, dialog } = require('electron')
 const path = require('path')
 const fs = require('fs')
-const { exec } = require('child_process')
+const { exec, execFile, spawn } = require('child_process')
 const os = require('os')
 const http = require('http')
 
@@ -26,8 +26,99 @@ ipcMain.handle('load-memory', () => loadMemory())
 ipcMain.handle('save-memory', (event, data) => saveMemory(data))
 
 // ── APPROVED PC ACTIONS (strict allowlist) ────────────────
-const APPROVED_FOLDERS = {
-  project: 'D:\\MyAssistant',
+const APPROVED_FOLDERS = Object.assign(Object.create(null), {
+  downloads: () => app.getPath('downloads'),
+  desktop: () => app.getPath('desktop'),
+  documents: () => app.getPath('documents'),
+  project: () => 'D:\\MyAssistant',
+})
+
+function findFirstExisting(candidates) {
+  for (const p of candidates) {
+    if (p && fs.existsSync(p)) return p
+  }
+  return null
+}
+
+function getApprovedApps() {
+  const localAppData = process.env.LOCALAPPDATA || ''
+  const programFiles = process.env.ProgramFiles || 'C:\\Program Files'
+  const programFilesX86 = process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)'
+  return Object.assign(Object.create(null), {
+    notepad: { exe: 'notepad.exe', args: [] },
+    calculator: { exe: 'calc.exe', args: [] },
+    explorer: { exe: 'explorer.exe', args: [] },
+    task_manager: { exe: 'taskmgr.exe', args: [] },
+    vscode: {
+      exe: findFirstExisting([
+        path.join(localAppData, 'Programs', 'Microsoft VS Code', 'Code.exe'),
+        path.join(programFiles, 'Microsoft VS Code', 'Code.exe'),
+        path.join(programFilesX86, 'Microsoft VS Code', 'Code.exe'),
+      ]),
+      args: [APPROVED_FOLDERS.project()],
+    },
+    chrome: {
+      exe: findFirstExisting([
+        path.join(programFiles, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+        path.join(programFilesX86, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+        path.join(localAppData, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+      ]),
+      args: [],
+    },
+  })
+}
+
+function spawnDetached(exe, args = []) {
+  return new Promise((resolve) => {
+    let settled = false
+    const finish = (result) => {
+      if (!settled) {
+        settled = true
+        resolve(result)
+      }
+    }
+    try {
+      const child = spawn(exe, args, {
+        detached: true,
+        stdio: 'ignore',
+        shell: false,
+      })
+      child.once('error', (err) => finish({ success: false, error: err.message }))
+      child.once('spawn', () => {
+        child.unref()
+        finish({ success: true })
+      })
+    } catch (err) {
+      finish({ success: false, error: err.message })
+    }
+  })
+}
+
+function runExecFile(file, args = []) {
+  return new Promise((resolve) => {
+    execFile(file, args, { shell: false, windowsHide: true }, (error, stdout, stderr) => {
+      if (error) {
+        resolve({ success: false, error: (stderr || stdout || error.message).trim() })
+      } else {
+        resolve({ success: true, output: (stdout || '').trim() })
+      }
+    })
+  })
+}
+
+async function confirmAction({ title, message, detail, confirmLabel }) {
+  const parent = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined
+  const { response } = await dialog.showMessageBox(parent, {
+    type: 'warning',
+    title,
+    message,
+    detail,
+    buttons: ['Cancel', confirmLabel],
+    defaultId: 0,
+    cancelId: 0,
+    noLink: true,
+  })
+  return response === 1
 }
 const ALLOWED_FILE_EXTENSIONS = new Set(['.txt', '.md', '.csv', '.json'])
 const MAX_FILE_BYTES = 1024 * 1024 // 1 MB
@@ -129,23 +220,82 @@ const ACTION_HANDLERS = Object.assign(Object.create(null), {
     }
     const { targetPath, exists } = resolveContainedDesktopFile(filename)
     if (exists) {
-      const parent = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined
-      const { response } = await dialog.showMessageBox(parent, {
-        type: 'warning',
+      const confirmed = await confirmAction({
         title: 'Confirm Overwrite',
         message: `"${filename}" already exists on your Desktop.`,
         detail: 'Do you want to overwrite it?',
-        buttons: ['Cancel', 'Overwrite'],
-        defaultId: 0,
-        cancelId: 0,
-        noLink: true,
+        confirmLabel: 'Overwrite',
       })
-      if (response !== 1) {
+      if (!confirmed) {
         return { success: false, cancelled: true, error: `Overwrite cancelled for "${filename}".` }
       }
     }
     fs.writeFileSync(targetPath, content, 'utf8')
     return { success: true, output: filename }
+  },
+
+  'app.open': async (args) => {
+    if (!isPlainObject(args) || typeof args.app !== 'string') {
+      return { success: false, error: 'Invalid arguments for app.open.' }
+    }
+    const apps = getApprovedApps()
+    const entry = apps[args.app]
+    if (!entry) {
+      return { success: false, error: `App "${args.app}" is not allowed.` }
+    }
+    if (!entry.exe) {
+      return { success: false, error: `Could not find "${args.app}" at standard install locations.` }
+    }
+    const result = await spawnDetached(entry.exe, entry.args)
+    if (!result.success) return { success: false, error: `Could not open "${args.app}": ${result.error}` }
+    return { success: true, output: args.app }
+  },
+
+  'folder.open': async (args) => {
+    if (!isPlainObject(args) || typeof args.folder !== 'string') {
+      return { success: false, error: 'Invalid arguments for folder.open.' }
+    }
+    const resolveFolder = APPROVED_FOLDERS[args.folder]
+    if (!resolveFolder) {
+      return { success: false, error: `Folder "${args.folder}" is not allowed.` }
+    }
+    const realPath = fs.realpathSync(resolveFolder())
+    if (!fs.statSync(realPath).isDirectory()) {
+      return { success: false, error: `Approved folder "${args.folder}" is not a directory.` }
+    }
+    const openError = await shell.openPath(realPath)
+    if (openError) return { success: false, error: openError }
+    return { success: true, output: args.folder }
+  },
+
+  'power.shutdown': async () => {
+    const confirmed = await confirmAction({
+      title: 'Confirm Shutdown',
+      message: 'Shut down your PC in 30 seconds?',
+      detail: 'Click Cancel to keep your PC running.',
+      confirmLabel: 'Shut down',
+    })
+    if (!confirmed) {
+      return { success: false, cancelled: true, error: 'Shutdown cancelled.' }
+    }
+    return await runExecFile('shutdown.exe', ['/s', '/t', '30'])
+  },
+
+  'power.restart': async () => {
+    const confirmed = await confirmAction({
+      title: 'Confirm Restart',
+      message: 'Restart your PC in 30 seconds?',
+      detail: 'Click Cancel to keep your PC running.',
+      confirmLabel: 'Restart',
+    })
+    if (!confirmed) {
+      return { success: false, cancelled: true, error: 'Restart cancelled.' }
+    }
+    return await runExecFile('shutdown.exe', ['/r', '/t', '30'])
+  },
+
+  'power.cancel_shutdown': async () => {
+    return await runExecFile('shutdown.exe', ['/a'])
   },
 })
 

@@ -1906,15 +1906,60 @@ const PCAgent = {
     search_youtube:  (q) => { window.open(`https://youtube.com/results?search_query=${encodeURIComponent(q)}`, '_blank'); return `Searching YouTube for "${q}" 🎬`; },
     search_google:   (q) => { window.open(`https://google.com/search?q=${encodeURIComponent(q)}`, '_blank'); return `Searching Google for "${q}" 🔍`; },
     play_music:      (q) => { window.open(`https://open.spotify.com/search/${encodeURIComponent(q)}`, '_blank'); return `Playing "${q}" on Spotify 🎵`; },
-    open_notepad:    async () => { await window.electronAPI?.runPC('notepad.exe'); return 'Opening Notepad 📝'; },
-    open_calculator: async () => { await window.electronAPI?.runPC('calc.exe'); return 'Opening Calculator 🧮'; },
-    open_explorer:   async () => { await window.electronAPI?.runPC('explorer.exe'); return 'Opening File Explorer 📁'; },
-    open_vscode:     async () => { await window.electronAPI?.runPC('code .'); return 'Opening VS Code 💻'; },
-    open_chrome:     async () => { await window.electronAPI?.runPC('start chrome'); return 'Opening Chrome 🌐'; },
-    open_task_manager: async () => { await window.electronAPI?.runPC('taskmgr.exe'); return 'Opening Task Manager ⚙️'; },
-    shutdown:        async () => { await window.electronAPI?.runPC('shutdown /s /t 30'); return 'Shutting down in 30 seconds ⚠️'; },
-    restart:         async () => { await window.electronAPI?.runPC('shutdown /r /t 30'); return 'Restarting in 30 seconds 🔄'; },
-    cancel_shutdown: async () => { await window.electronAPI?.runPC('shutdown /a'); return 'Shutdown cancelled ✅'; },
+    open_notepad:    async () => {
+      if (!window.electronAPI?.runAction) return 'Opening apps requires the desktop app.';
+      const res = await window.electronAPI.runAction('app.open', { app: 'notepad' });
+      if (!res?.success) return res?.error || 'Blocked: could not open Notepad.';
+      return 'Opening Notepad 📝';
+    },
+    open_calculator: async () => {
+      if (!window.electronAPI?.runAction) return 'Opening apps requires the desktop app.';
+      const res = await window.electronAPI.runAction('app.open', { app: 'calculator' });
+      if (!res?.success) return res?.error || 'Blocked: could not open Calculator.';
+      return 'Opening Calculator 🧮';
+    },
+    open_explorer:   async () => {
+      if (!window.electronAPI?.runAction) return 'Opening apps requires the desktop app.';
+      const res = await window.electronAPI.runAction('app.open', { app: 'explorer' });
+      if (!res?.success) return res?.error || 'Blocked: could not open File Explorer.';
+      return 'Opening File Explorer 📁';
+    },
+    open_vscode:     async () => {
+      if (!window.electronAPI?.runAction) return 'Opening apps requires the desktop app.';
+      const res = await window.electronAPI.runAction('app.open', { app: 'vscode' });
+      if (!res?.success) return res?.error || 'Blocked: could not open VS Code.';
+      return 'Opening VS Code 💻';
+    },
+    open_chrome:     async () => {
+      if (!window.electronAPI?.runAction) return 'Opening apps requires the desktop app.';
+      const res = await window.electronAPI.runAction('app.open', { app: 'chrome' });
+      if (!res?.success) return res?.error || 'Blocked: could not open Chrome.';
+      return 'Opening Chrome 🌐';
+    },
+    open_task_manager: async () => {
+      if (!window.electronAPI?.runAction) return 'Opening apps requires the desktop app.';
+      const res = await window.electronAPI.runAction('app.open', { app: 'task_manager' });
+      if (!res?.success) return res?.error || 'Blocked: could not open Task Manager.';
+      return 'Opening Task Manager ⚙️';
+    },
+    shutdown:        async () => {
+      if (!window.electronAPI?.runAction) return 'Power actions require the desktop app.';
+      const res = await window.electronAPI.runAction('power.shutdown', {});
+      if (!res?.success) return res?.error || 'Shutdown cancelled.';
+      return 'Shutting down in 30 seconds ⚠️';
+    },
+    restart:         async () => {
+      if (!window.electronAPI?.runAction) return 'Power actions require the desktop app.';
+      const res = await window.electronAPI.runAction('power.restart', {});
+      if (!res?.success) return res?.error || 'Restart cancelled.';
+      return 'Restarting in 30 seconds 🔄';
+    },
+    cancel_shutdown: async () => {
+      if (!window.electronAPI?.runAction) return 'Power actions require the desktop app.';
+      const res = await window.electronAPI.runAction('power.cancel_shutdown', {});
+      if (!res?.success) return res?.error || 'Could not cancel shutdown.';
+      return 'Shutdown cancelled ✅';
+    },
     take_screenshot: async () => { await window.electronAPI?.takeScreenshot(); return 'Screenshot taken 📸'; },
     system_info: async () => {
       const info = await window.electronAPI?.getSystemInfo();
@@ -2081,10 +2126,30 @@ If no tool matches, respond with [{"tool": "none"}].`,
 // ============================================================
 const FileAgent = {
   toolMap: {
-    open_downloads: async () => { await window.electronAPI?.runPC('explorer.exe %USERPROFILE%\\Downloads'); return 'Opening Downloads folder 📁'; },
-    open_desktop:   async () => { await window.electronAPI?.runPC('explorer.exe %USERPROFILE%\\Desktop'); return 'Opening Desktop folder 🖥️'; },
-    open_documents: async () => { await window.electronAPI?.runPC('explorer.exe %USERPROFILE%\\Documents'); return 'Opening Documents folder 📂'; },
-    open_project:   async () => { await window.electronAPI?.runPC('explorer.exe %USERPROFILE%\\Desktop\\MyAssistant'); return 'Opening SEVO project folder 🚀'; },
+    open_downloads: async () => {
+      if (!window.electronAPI?.runAction) return 'Opening folders requires the desktop app.';
+      const res = await window.electronAPI.runAction('folder.open', { folder: 'downloads' });
+      if (!res?.success) return res?.error || 'Blocked: could not open Downloads folder.';
+      return 'Opening Downloads folder 📁';
+    },
+    open_desktop:   async () => {
+      if (!window.electronAPI?.runAction) return 'Opening folders requires the desktop app.';
+      const res = await window.electronAPI.runAction('folder.open', { folder: 'desktop' });
+      if (!res?.success) return res?.error || 'Blocked: could not open Desktop folder.';
+      return 'Opening Desktop folder 🖥️';
+    },
+    open_documents: async () => {
+      if (!window.electronAPI?.runAction) return 'Opening folders requires the desktop app.';
+      const res = await window.electronAPI.runAction('folder.open', { folder: 'documents' });
+      if (!res?.success) return res?.error || 'Blocked: could not open Documents folder.';
+      return 'Opening Documents folder 📂';
+    },
+    open_project:   async () => {
+      if (!window.electronAPI?.runAction) return 'Opening folders requires the desktop app.';
+      const res = await window.electronAPI.runAction('folder.open', { folder: 'project' });
+      if (!res?.success) return res?.error || 'Blocked: could not open SEVO project folder.';
+      return 'Opening SEVO project folder 🚀';
+    },
     create_file:    async (args = {}) => {
       const filename = args.filename || `sevo_note_${Date.now()}.txt`;
       const content = args.content || '';
@@ -2113,25 +2178,33 @@ const FileAgent = {
 
       // Open downloads
       if (lower.includes('download')) {
-        await window.electronAPI?.runPC('explorer.exe %USERPROFILE%\\Downloads');
+        if (!window.electronAPI?.runAction) return 'Opening folders requires the desktop app.';
+        const res = await window.electronAPI.runAction('folder.open', { folder: 'downloads' });
+        if (!res?.success) return res?.error || 'Blocked: could not open Downloads folder.';
         return 'Opening Downloads folder 📁';
       }
 
       // Open desktop
       if (lower.includes('desktop')) {
-        await window.electronAPI?.runPC('explorer.exe %USERPROFILE%\\Desktop');
+        if (!window.electronAPI?.runAction) return 'Opening folders requires the desktop app.';
+        const res = await window.electronAPI.runAction('folder.open', { folder: 'desktop' });
+        if (!res?.success) return res?.error || 'Blocked: could not open Desktop folder.';
         return 'Opening Desktop folder 🖥️';
       }
 
       // Open documents
       if (lower.includes('document')) {
-        await window.electronAPI?.runPC('explorer.exe %USERPROFILE%\\Documents');
+        if (!window.electronAPI?.runAction) return 'Opening folders requires the desktop app.';
+        const res = await window.electronAPI.runAction('folder.open', { folder: 'documents' });
+        if (!res?.success) return res?.error || 'Blocked: could not open Documents folder.';
         return 'Opening Documents folder 📂';
       }
 
       // Open MyAssistant folder
       if (lower.includes('sevo') || lower.includes('myassistant') || lower.includes('project')) {
-        await window.electronAPI?.runPC('explorer.exe %USERPROFILE%\\Desktop\\MyAssistant');
+        if (!window.electronAPI?.runAction) return 'Opening folders requires the desktop app.';
+        const res = await window.electronAPI.runAction('folder.open', { folder: 'project' });
+        if (!res?.success) return res?.error || 'Blocked: could not open SEVO project folder.';
         return 'Opening SEVO project folder 🚀';
       }
 
