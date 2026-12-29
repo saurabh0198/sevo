@@ -1,6 +1,6 @@
 // SEVO service worker — scoped to /sevo/ (GitHub Pages project site).
 // Cache strategy is split by content type; see CACHE_VERSION for cache-busting on deploys.
-const CACHE_VERSION = 'sevo-cache-v2';
+const CACHE_VERSION = 'sevo-cache-v3';
 
 // Relative to this file's own location (/sevo/sw.js), so these always resolve
 // under the /sevo/ subpath regardless of where the repo is checked out/served from.
